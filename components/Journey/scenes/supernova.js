@@ -11,7 +11,7 @@ import { createSky } from "./sky";
 export const createSupernova = async (THREE, { tier, small, reducedMotion }) => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 20000);
-  const sky = await createSky(THREE, { radius: 9000, tier, intensity: 0.5 });
+  const sky = await createSky(THREE, { radius: 9000, tier, intensity: 0.8 });
   sky.group.rotation.set(0.7, 1.9, 0.2);
   scene.add(sky.group);
 
@@ -33,9 +33,9 @@ export const createSupernova = async (THREE, { tier, small, reducedMotion }) => 
           float mu = max(dot(normalize(vN), V), 0.0);
           float limb = 0.35 + 0.65 * pow(mu, 0.6);
           float g = noise(vP * 6.0 + time * 0.05) * 0.6 + noise(vP * 18.0 - time * 0.08) * 0.4;
-          vec3 col = mix(vec3(0.5, 0.68, 1.0), vec3(0.92, 0.96, 1.0), g);
+          vec3 col = mix(vec3(0.16, 0.36, 1.0), vec3(0.8, 0.92, 1.0), smoothstep(0.25, 0.75, g));
           // Limb-darkened and only mildly over 1: the bloom gives the halo.
-          col *= pow(limb, 1.6) * (1.5 + 6.0 * heat);
+          col *= pow(limb, 1.4) * (1.9 + 6.0 * heat);
           gl_FragColor = vec4(col, 1.0);
         }`,
     })
@@ -45,7 +45,8 @@ export const createSupernova = async (THREE, { tier, small, reducedMotion }) => 
   const glare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glareTex, color: 0xdde8ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   scene.add(glare);
   // The flash: a huge soft sprite that whites the frame out for a moment.
-  const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: spriteTexture(THREE, { core: 1.0, falloff: 1.6 }), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+  const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: spriteTexture(THREE, { core: 1.0, falloff: 1.6 }), color: 0xffffff, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+  flash.renderOrder = 5;
   scene.add(flash);
 
   const r = rng(42);
@@ -153,6 +154,9 @@ export const createSupernova = async (THREE, { tier, small, reducedMotion }) => 
     const flashI = Math.exp(-Math.pow((t - 0.265) / 0.035, 2.0));
     flash.material.opacity = flashI;
     flash.visible = flashI > 0.002;
+    // Nothing shows through the white-out.
+    star.visible = star.visible && flashI < 0.4;
+    glare.visible = glare.visible && flashI < 0.4;
     flash.scale.setScalar(lerp(14, 160, smoothstep(0.22, 0.34, t)));
     // Ejecta: radius grows fast then decelerates as it sweeps up gas.
     const e = smoothstep(0.24, 1.0, t);
@@ -167,8 +171,8 @@ export const createSupernova = async (THREE, { tier, small, reducedMotion }) => 
     const age = shellUniforms.age.value;
     remnant.set(R, age, shellUniforms.fade.value, time);
     fireball.scale.setScalar(Math.max(0.01, R * 1.25));
-    fireball.material.opacity = shellUniforms.fade.value * lerp(0.7, 0.0, smoothstep(0.0, 0.6, age));
-    fireball.material.color.setRGB(1.0, lerp(0.95, 0.35, age), lerp(0.85, 0.1, age));
+    fireball.material.opacity = shellUniforms.fade.value * lerp(0.4, 0.0, smoothstep(0.0, 0.3, age));
+    fireball.material.color.setRGB(1.0, lerp(0.8, 0.35, age), lerp(0.5, 0.1, age));
     fireball.visible = fireball.material.opacity > 0.002;
     ringUniforms.R.value = 44 * Math.pow(smoothstep(0.26, 1.0, t), 0.75);
     ringUniforms.lit.value = smoothstep(21, 26, ringUniforms.R.value) * (1 - 0.5 * smoothstep(30, 44, ringUniforms.R.value));
@@ -328,16 +332,20 @@ export const makeRemnant = (THREE, { steps = 16, octaves = 3 } = {}) => {
           // Half a step of jitter hides the slicing without turning into grain.
           float jit = 0.25 + 0.5 * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
           // Filaments sharpen as the remnant ages; young ejecta is a smooth fireball.
-          float fil = smoothstep(0.05, 0.6, age);
+          float fil = mix(0.7, 1.0, smoothstep(0.0, 0.25, age));
           vec3 sum = vec3(0.0);
+          float T = 1.0; // light that still gets through the gas in front
           for (int i = 0; i < ${steps}; i++) {
             vec3 q = (ro + rd * (t0 + (float(i) + jit) * dt)) / R;
             float rn = length(q);
-            if (rn > 1.42) continue;
+            // Empty outside the blast wave and in the middle; and once the gas in
+            // front hides the rest there is nothing left to add.
+            if (rn > 1.34 || rn < 0.18) continue;
+            if (T < 0.03) break;
             float r1 = ridge(q * 3.2 + 11.0);
             ${octaves > 2 ? "float r2 = ridge(q * 7.5 + 3.0); float r3 = ridge(q * 17.0 + 29.0);" : "float r2 = ridge(q * 7.5 + 3.0); float r3 = r2;"}
             float web = pow(r1, 8.0) * 1.0 + pow(r2, 10.0) * 0.9 + pow(r3, 12.0) * 0.6;
-            web = max(web - 0.12, 0.0) * 1.7 * (0.35 + 1.3 * noise(q * 1.7 + 5.0));
+            web = max(web - 0.16, 0.0) * 2.3 * (0.35 + 1.3 * noise(q * 1.7 + 5.0));
             // Outer blast wave: a thin skin, lumpy; inner ejecta: filaments.
             float skinR = 1.12 + 0.1 * (noise(q * 2.3) - 0.5) * fil;
             float skin = exp(-pow((rn - skinR) / 0.045, 2.0));
@@ -345,16 +353,18 @@ export const makeRemnant = (THREE, { steps = 16, octaves = 3 } = {}) => {
             float dens = skin * mix(0.5, 0.06 + 1.4 * pow(r2, 6.0), fil) + body * mix(0.3, web * 1.5, fil);
             // Emission lines: hydrogen red, oxygen teal, sulphur orange, sorted
             // by a slow field so neighbouring filaments differ.
-            float k = noise(q * 2.1 + 40.0);
-            vec3 lines = mix(vec3(1.0, 0.16, 0.07), vec3(0.18, 0.85, 0.78), smoothstep(0.5, 0.7, k));
-            lines = mix(lines, vec3(1.0, 0.55, 0.16), smoothstep(0.7, 0.85, noise(q * 3.7 + 71.0)));
-            vec3 hot = mix(vec3(1.0, 0.5, 0.16), vec3(1.0, 0.93, 0.8), pow(1.0 - age, 3.0));
-            vec3 col = mix(hot, lines, smoothstep(0.35, 0.85, age));
+            float k = noise(q * 4.6 + 40.0) * 0.75 + (1.0 - rn) * 0.45;
+            vec3 lines = mix(vec3(1.0, 0.16, 0.07), vec3(0.18, 0.85, 0.78), smoothstep(0.5, 0.66, k) * 0.85);
+            lines = mix(lines, vec3(1.0, 0.55, 0.16), smoothstep(0.45, 0.75, noise(q * 5.7 + 71.0)));
+            // Young gas: gold where dense, deep orange where thin.
+            vec3 hot = mix(vec3(1.0, 0.2, 0.03), vec3(1.0, 0.52, 0.17), clamp(dens * 0.9, 0.0, 1.0));
+            vec3 col = mix(hot, lines, smoothstep(0.08, 0.5, age));
             // The blast wave itself is thin, hot, blue-white X-ray/synchrotron.
             col = mix(col, vec3(0.6, 0.78, 1.0), skin * 0.55 * fil);
-            sum += col * dens;
+            sum += col * dens * T;
+            T *= exp(-dens * (dt / R) * 1.9);
           }
-          float bright = mix(1.2, 0.36, age);
+          float bright = mix(0.8, 1.0, smoothstep(0.1, 0.6, age));
           gl_FragColor = vec4(sum * (dt / R) * bright * fade, 1.0);
         }`,
     })

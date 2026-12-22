@@ -64,8 +64,20 @@ export const createLocal = async (THREE, { small, reducedMotion }) => {
     camera.updateProjectionMatrix();
   };
   const dir = new THREE.Vector3();
+  // Drawn to scale the three galaxies would be specks with 750 kpc of nothing
+  // between them, so they swell as the camera leaves the Milky Way (starting
+  // from the size the galaxy stage hands over) and settle before the web.
   const update = ({ t, time }) => {
-    gals.forEach((g) => g.setTime(time));
+    const grow = lerp(1, 5.5, smoothstep(0.06, 0.45, t)) * lerp(1, 0.4, smoothstep(0.82, 1, t));
+    gals.forEach((g) => {
+      g.setTime(time);
+      g.group.scale.setScalar(grow);
+    });
+    // The small glows were boosted to be seen at all; ease that off as they grow.
+    const boost = 1 - smoothstep(0.06, 0.45, t);
+    mw.glow.material.color.setScalar(lerp(0.95, 2.75, boost));
+    m31.glow.material.color.setScalar(lerp(1.25, 2.6, boost));
+    m33.glow.material.color.setScalar(lerp(1.1, 2.0, boost));
     const d = track([[0, 16], [0.5, 60], [1, 120]], t, { log: true });
     const dv = track([[0, [0, 0.93, 0.37]], [0.5, [0.45, 0.75, 0.5]], [1, [0.7, 0.45, 0.55]]], t);
     dir.set(dv[0], dv[1], dv[2]).normalize();
@@ -75,10 +87,10 @@ export const createLocal = async (THREE, { small, reducedMotion }) => {
     camera.fov = 40;
     camera.updateProjectionMatrix();
     const scale = 500;
-    gals.forEach((g) => g.setScale(scale));
     scene.traverse((o) => {
       if (o.isPoints && o.material.uniforms && o.material.uniforms.scale) o.material.uniforms.scale.value = scale;
     });
+    gals.forEach((g) => g.setScale(scale * grow));
   };
   return { scene, camera, update, resize, ready: Promise.resolve(), dispose: () => {} };
 };

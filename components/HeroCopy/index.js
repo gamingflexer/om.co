@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import data from "../../data/portfolio.json";
 
 // Hero copy on the opening stage, left of Om (above him on phones). On
 // phones the paragraph stops after its first half with a "…" that opens the
@@ -36,6 +37,9 @@ const HeroCopy = ({ sound }) => {
       <div className="journey-hero__actions">
         <a className="journey-btn journey-btn--primary" href="https://www.ayuapp.com/" target="_blank" rel="noopener noreferrer" {...handlers}>
           See Ayu App <span aria-hidden="true">↗</span>
+        </a>
+        <a className="journey-btn" href={data.resumeUrl} target="_blank" rel="noopener noreferrer" {...handlers}>
+          Resume <span aria-hidden="true">↗</span>
         </a>
         <a className="journey-btn" href="#end" {...handlers}>
           More about me

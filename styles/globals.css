@@ -210,6 +210,16 @@ body {
 .journey-nav__icon img { display: block; filter: brightness(0) invert(1); opacity: 0.85; }
 .journey-nav__icon:hover { color: #fff; background: rgba(255, 255, 255, 0.1); transform: translateY(-1px); }
 .journey-nav__icon:hover img { opacity: 1; }
+/* Resume reads as a word, not just an icon: a pill with its label. */
+.journey-nav__icon--resume { width: auto; padding: 0 0.85rem 0 0.7rem; gap: 0.35rem; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.35); color: #fff; text-decoration: none; }
+.journey-nav__text { font-size: 0.85rem; font-weight: 500; }
+/* Phones: no room for the word; the hero carries a labelled Resume button. */
+@media (max-width: 520px) {
+  .journey-nav__icon--resume { width: 2.4rem; padding: 0; border-color: transparent; }
+  .journey-nav__text { display: none; }
+}
+@media (max-width: 374px) { .journey-nav__icon--resume { width: 2.2rem; } }
+.journey-nav--light .journey-nav__icon--resume { border-color: rgba(51, 47, 60, 0.25); color: #332f3c; }
 .journey-nav__cta {
   padding: 0.55rem 1rem; border-radius: 999px; font-weight: 500; text-decoration: none; color: #fff;
   background: #f15c3e; box-shadow: 0 0 22px rgba(241, 92, 62, 0.45);
@@ -250,6 +260,23 @@ body {
   transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1);
 }
 /* Thin scroll-progress line: scaled, not resized, so it never triggers layout. */
+/* Stage caption: what the visitor is looking at, low in the centre. */
+.journey-caption {
+  position: fixed; left: 50%; bottom: max(2.2rem, env(safe-area-inset-bottom, 0px) + 1.6rem); z-index: 25;
+  width: min(34rem, calc(100vw - 7.5rem)); text-align: center; pointer-events: none;
+  transform: translate3d(-50%, 8px, 0); will-change: opacity, transform;
+  font-family: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  color: #f4f1ea; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.75), 0 0 2px rgba(0, 0, 0, 0.6);
+}
+.journey-caption__title {
+  margin: 0 0 0.35rem; font-size: 10px; letter-spacing: 0.32em; text-transform: uppercase; color: #ffd9b3;
+}
+.journey-caption__line { margin: 0; font-size: 0.95rem; line-height: 1.4; color: rgba(244, 241, 234, 0.9); }
+@media (min-width: 768px) {
+  .journey-caption { bottom: 2.6rem; }
+  .journey-caption__title { font-size: 11px; }
+  .journey-caption__line { font-size: 1.05rem; }
+}
 .journey-progress {
   position: fixed; left: 0; top: 0; z-index: 20; width: 100%; height: 1px; pointer-events: none;
   background: rgba(255, 255, 255, 0.6); transform: scaleX(0); transform-origin: 0 50%; will-change: transform;
@@ -293,6 +320,17 @@ body {
   .journey-hero__sub { font-size: 1.3rem; }
   .journey-hero__more { display: inline; }
   .journey-hero__toggle { display: none; }
+}
+/* A phone on its side: the copy has to fit in ~360px of height. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .journey-hero { padding: 3.2rem 1.5rem 0.75rem; }
+  .journey-hero__inner { max-width: min(27rem, 52vw); }
+  .journey-hero__title { font-size: 1.75rem; line-height: 1.08; }
+  .journey-hero__sub { margin-top: 0.4rem; font-size: 0.95rem; line-height: 1.28; }
+  .journey-hero__more { display: none; }
+  .journey-hero__toggle { display: inline; }
+  .journey-hero__actions { gap: 0.5rem; margin-top: 0.7rem; }
+  .journey-hero__actions .journey-btn { padding: 0.5rem 0.9rem; font-size: 0.8rem; }
 }
 
 /* Top bar on light content pages (/blogs) */
@@ -355,19 +393,26 @@ body {
    giant offwhite wordmark sinking behind the front hills.
    ------------------------------------------------------------------------ */
 .site-foot {
-  --dark: #322826; --offwhite: #faf7f5; --ink: #332f3c; --coral: #f15c3e;
+  /* --dark is the exact tone the dusk-hills images start with at the top. */
+  --dark: #221917; --offwhite: #faf7f5; --ink: #332f3c; --coral: #f15c3e;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   position: relative; z-index: 20; color: var(--offwhite); background: var(--dark);
   font-family: var(--font-body), system-ui, sans-serif;
 }
-/* On the homepage the meadow dusks into the footer instead of meeting an edge. */
+/* On the homepage the meadow, itself settled into this same dusk (EMBER in
+   Journey/scenes/hero.js), sinks into the footer instead of meeting an edge. */
 .site-foot--fade::before {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 45vh; pointer-events: none;
-  background: linear-gradient(to bottom, rgba(50, 40, 38, 0) 0%, rgba(50, 40, 38, 0.18) 35%, rgba(50, 40, 38, 0.62) 72%, var(--dark) 100%);
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 52vh; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(34, 25, 23, 0) 0%, rgba(34, 25, 23, 0.06) 18%, rgba(34, 25, 23, 0.24) 38%, rgba(34, 25, 23, 0.55) 60%, rgba(34, 25, 23, 0.84) 80%, rgba(34, 25, 23, 0.97) 94%, var(--dark) 100%);
 }
 .site-foot__stage {
   position: relative; overflow: hidden; min-height: 960px; padding: 96px 80px 0;
   background: var(--dark) center bottom / cover no-repeat;
+}
+/* The image's grain fades in from the flat tone, so its top edge never shows. */
+.site-foot__stage::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 300px; pointer-events: none;
+  background: linear-gradient(to bottom, var(--dark), rgba(34, 25, 23, 0));
 }
 .site-foot__stage.is-near { background-image: url(/footer/dusk-hills-desktop.webp); }
 .site-foot__band {
@@ -454,6 +499,8 @@ body {
   .site-foot__bottom { left: 32px; right: 32px; bottom: 64px; }
 }
 @media (max-width: 767px) {
+  /* Om stands low on phones: a shorter fade leaves him lit for longer. */
+  .site-foot--fade::before { height: 30vh; }
   .site-foot__stage { padding: 64px 20px 0; min-height: 1340px; }
   .site-foot__stage.is-near { background-image: url(/footer/dusk-hills-mobile.webp); }
   .site-foot__band { aspect-ratio: 2.233; }

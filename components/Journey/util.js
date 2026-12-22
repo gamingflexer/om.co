@@ -90,7 +90,7 @@ export const loadTexture = (THREE, url, { srgb = true, anisotropy = 8, wrap = fa
 // fetch, decode and upload each once.
 const shared = {};
 export const milkyWay = (THREE, tier) => {
-  const url = tier === "h" ? "/space/milkyway_4k.jpg" : "/space/milkyway_2k.jpg";
+  const url = tier === "h" ? "/space/milkyway_4k.webp" : "/space/milkyway_2k.jpg";
   if (!shared[url])
     shared[url] = loadTexture(THREE, url, { anisotropy: 4 }).then((t) => {
       t.wrapS = THREE.RepeatWrapping;
@@ -157,7 +157,8 @@ export const glareTexture = (THREE, size = 256, spikes = true) => {
         const sy = Math.exp(-Math.abs(dx) * 90) * Math.exp(-Math.abs(dy) * 3.2) * 0.5;
         a += sx + sy;
       }
-      a *= 1 - smoothstep(0.9, 1, d);
+      // Fades all the way to the rim, so a big glow never shows its edge.
+      a *= smoothstep(1, 0.25, d) ** 1.5;
       const v = Math.round(clamp(a, 0, 1) * 255);
       const i = (y * size + x) * 4;
       img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
@@ -262,15 +263,15 @@ export const makeGalaxy = (
       // Exponential disc with logarithmic arms and a dust lane along the
       // inner edge of each arm (particles there are rejected).
       let dTheta, spread, theta;
-      for (let tries = 0; tries < 6; tries++) {
+      for (;;) {
         rr = -Math.log(1 - r() * 0.985) * radius * 0.3 + radius * 0.04;
         if (rr > radius * 1.15) rr = radius * (0.5 + r() * 0.6);
         const arm = Math.floor(r() * arms);
         theta = Math.log(rr / (radius * 0.07) + 1) / pitch + (arm / arms) * Math.PI * 2;
-        spread = 0.12 + 0.35 * (rr / radius);
+        // Arms are tight in the disc and dissolve into the bulge.
+        spread = 0.16 + 0.34 * (rr / radius) + 0.75 * Math.exp(-rr / (radius * 0.13));
         dTheta = gauss(r) * spread;
-        const inLane = dTheta > 0.12 * spread && dTheta < 0.5 * spread && rr > radius * 0.1;
-        if (!inLane || r() > 0.88) break;
+        break;
       }
       const onArm = Math.abs(dTheta) < spread * 0.7;
       const ang = theta + dTheta;
@@ -278,7 +279,7 @@ export const makeGalaxy = (
       z = Math.sin(ang) * rr;
       y = gauss(r) * thickness * radius * (0.6 + 1.5 * (rr / radius)) * 0.5;
       const ageMix = onArm ? r() : 0.2 * r();
-      const pinkish = onArm && r() < 0.05;
+      const pinkish = onArm && rr > radius * 0.22 && r() < 0.06;
       const outer = clamp((rr / radius - 0.15) / 0.6, 0, 1);
       const base = pinkish ? pink : ageMix > 0.35 || r() < outer * 0.6 ? cool : warm;
       const w = 0.55 + 0.45 * r();
@@ -304,7 +305,7 @@ export const makeGalaxy = (
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   geo.setAttribute("size", new THREE.BufferAttribute(size, 1));
   geo.setAttribute("phase", new THREE.BufferAttribute(phase, 1));
-  const mat = pointsMaterial(THREE, { map: sprite, intensity: 0.95, spin, minPx: 1, maxPx: 16 });
+  const mat = pointsMaterial(THREE, { map: sprite, intensity: 1.35, spin, minPx: 1, maxPx: 16 });
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
 
@@ -367,13 +368,15 @@ export const makeGalaxy = (
     const rn = rr / radius;
     if (rn < 0.08 || rn > 1.05) return 0;
     const spread = 0.12 + 0.35 * rn;
-    const theta = Math.log(rr / (radius * 0.07) + 1) / pitch;
+    // Warped by two scales of noise: lanes wander and break into spurs.
+    const wob = (vnoise(x * (9 / radius) + 40, z * (9 / radius) + 40) - 0.5) * 0.55 + (vnoise(x * (28 / radius), z * (28 / radius) + 90) - 0.5) * 0.3;
+    const theta = Math.log(rr / (radius * 0.07) + 1) / pitch + wob;
     const step = (Math.PI * 2) / arms;
     let d = (Math.atan2(z, x) - theta) % step;
     if (d < 0) d += step;
     if (d > step / 2) d -= step;
     const u = d / spread;
-    const lane = smoothstep(0.0, 0.3, u) * (1 - smoothstep(0.36, 0.9, u));
+    const lane = smoothstep(-0.25, 0.35, u) * (1 - smoothstep(0.35, 1.25, u));
     const n = 0.35 + 0.65 * vnoise(x * (22 / radius), z * (22 / radius)) * (0.5 + vnoise(x * (70 / radius), z * (70 / radius)));
     return clamp(lane * n * smoothstep(0.08, 0.2, rn) * (1 - smoothstep(0.75, 1.05, rn)) * 1.0, 0, 0.6);
   };
@@ -381,13 +384,15 @@ export const makeGalaxy = (
     const x = (((i % G) + 0.5) / G - 0.5) * 2 * radius;
     const z = ((Math.floor(i / G) + 0.5) / G - 0.5) * 2 * radius;
     const dust = arms > 2 ? dustAt(x, z) : 0;
-    let v0 = (g1[i * 3] * 0.5 + g2[i * 3] * 0.9 + g3[i * 3] * 1.4) * norm;
-    let v1 = (g1[i * 3 + 1] * 0.5 + g2[i * 3 + 1] * 0.9 + g3[i * 3 + 1] * 1.4) * norm;
-    let v2 = (g1[i * 3 + 2] * 0.5 + g2[i * 3 + 2] * 0.9 + g3[i * 3 + 2] * 1.4) * norm;
+    // The glow ends inside its square.
+    const rim = 1 - smoothstep(0.72, 1, Math.hypot(x, z) / radius);
+    let v0 = (g1[i * 3] * 0.8 + g2[i * 3] * 1.2 + g3[i * 3] * 0.75) * norm;
+    let v1 = (g1[i * 3 + 1] * 0.8 + g2[i * 3 + 1] * 1.2 + g3[i * 3 + 1] * 0.75) * norm;
+    let v2 = (g1[i * 3 + 2] * 0.8 + g2[i * 3 + 2] * 1.2 + g3[i * 3 + 2] * 0.75) * norm;
     // Dust absorbs blue more than red, and never touches the wide halo (g3).
-    v0 *= 1 - dust * 0.75;
-    v1 *= 1 - dust * 0.88;
-    v2 *= 1 - dust;
+    v0 *= (1 - dust * 0.75) * rim;
+    v1 *= (1 - dust * 0.88) * rim;
+    v2 *= (1 - dust) * rim;
     // Roll the bright core off instead of clipping it, so the bulge keeps
     // its warm colour rather than burning out to white.
     const k = 1.35 / (1 + 0.9 * Math.max(v0, v1, v2));

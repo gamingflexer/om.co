@@ -1,4 +1,4 @@
-import { clamp, lerp, smoothstep, track } from "../util";
+import { clamp, lerp, rng, smoothstep, track } from "../util";
 import { createCharacter } from "./character";
 import { irisZoom } from "./iris";
 
@@ -27,6 +27,17 @@ const PHASES = [
   { h: 19.8, ...NIGHT },
   { h: 24, ...NIGHT },
 ];
+// The closing shot leaves the time of day behind and settles into the dusk of
+// the site footer (public/footer/dusk-hills-*.webp), which slides up over it:
+// its sky, its coral dunes, its light.
+const EMBER = {
+  zenith: "#1e1615", mid: "#33231f", horizon: "#8d4a37", glow: "#f1744f", glowI: 0.35,
+  grass: "#33221d", light: "#ffc3a4", lightI: 1.1, envI: 0.4, emissive: 0.18, rimI: 1.6,
+  hills: ["#a3503b", "#c9624a", "#4a2c25"], haze: ["#6d3a2d", "#8f4634", "#33231f"], blade: "#6a4334",
+};
+// Blue fading straight to coral passes through purple; the sky goes by way of
+// these neutral greys instead.
+const EMBER_VIA = { zenith: "#1f1f1e", mid: "#2f302d", horizon: "#4b4a40", glow: "#a8957a" };
 const SUNRISE = 6.2;
 const SUNSET = 18.3;
 
@@ -56,23 +67,43 @@ const discTexture = (THREE) => {
   return t;
 };
 
-const hillRing = (THREE, radius, base, amp, seed) => {
-  const N = 256;
+// A ring of hills around the meadow. Vertex shade 0 (foot, in haze) → 1
+// (crest); `trees` roughens the crest into a line of woodland.
+const hillRing = (THREE, radius, base, amp, seed, trees = 0) => {
+  const N = 1400;
   const pos = [];
+  const shade = [];
   const idx = [];
+  const r = rng(Math.round(seed * 100));
+  // Clumps of tree crowns along the crest.
+  const crown = new Float32Array(N + 1);
+  if (trees) {
+    for (let k = 0; k < N * 0.9; k++) {
+      const c = Math.floor(r() * N);
+      if (Math.sin(c * 0.021 + seed) + Math.sin(c * 0.053 + seed * 2) < -0.1) continue;
+      const w = 2 + Math.floor(r() * 4);
+      const h = trees * (0.45 + 0.55 * r());
+      for (let j = -w; j <= w; j++) crown[(c + j + N) % N] = Math.max(crown[(c + j + N) % N], h * Math.sqrt(1 - (j * j) / ((w + 0.5) * (w + 0.5))));
+    }
+    crown[N] = crown[0];
+  }
   for (let i = 0; i <= N; i++) {
     const a = (i / N) * Math.PI * 2;
     const h = base + amp * (0.55 * Math.sin(3 * a + seed) + 0.3 * Math.sin(7 * a + seed * 2.1) + 0.15 * Math.sin(17 * a + seed * 3.7));
+    const top = Math.max(h, 0.3);
     const x = Math.cos(a) * radius;
     const z = Math.sin(a) * radius;
-    pos.push(x, -2, z, x, Math.max(h, 0.3), z);
+    pos.push(x, -0.5, z, x, top, z, x, top + crown[i], z);
+    shade.push(0, 1, trees ? 1.35 : 1);
     if (i < N) {
-      const k = i * 2;
-      idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+      const k = i * 3;
+      idx.push(k, k + 3, k + 1, k + 1, k + 3, k + 4);
+      if (trees) idx.push(k + 1, k + 4, k + 2, k + 2, k + 4, k + 5);
     }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("shade", new THREE.Float32BufferAttribute(shade, 1));
   geo.setIndex(idx);
   return geo;
 };
@@ -141,7 +172,7 @@ const loadModelAvatar = (THREE, gltf, { reducedMotion, small }) => {
           m.emissiveIntensity = 0;
         }
         if (kind === "skin") {
-          m.roughness = 0.58;
+          m.roughness = 0.66;
           if (!small && "sheen" in m) {
             m.sheen = 0.35;
             m.sheenRoughness = 0.45;
@@ -162,8 +193,14 @@ const loadModelAvatar = (THREE, gltf, { reducedMotion, small }) => {
           m.alphaToCoverage = true;
           m.depthWrite = true;
           m.side = THREE.DoubleSide;
-          m.roughness = 0.42;
-          m.envMapIntensity = 0.7;
+          m.roughness = 0.55;
+          m.envMapIntensity = 0.45;
+          // The locks carry the head's own rounded normals. Do not mirror them
+          // on back faces, or strips seen from behind flash grey.
+          m.onBeforeCompile = (shader) => {
+            const chunk = THREE.ShaderChunk.normal_fragment_begin.replace("gl_FrontFacing ? 1.0 : - 1.0", "1.0");
+            shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", chunk);
+          };
         } else if (kind === "lash") {
           m.color.set(0x1a1310);
           o.castShadow = false;
@@ -251,7 +288,9 @@ const loadModelAvatar = (THREE, gltf, { reducedMotion, small }) => {
         landmarks.eye.add(v.set(0.031, 0.045, 0.1));
       }
       landmarks.face.copy(landmarks.eye);
-      landmarks.face.x -= 0.031;
+      // The middle of the face, from whichever eye was found (it was always
+      // shifted left, which cut the face in half on phones).
+      landmarks.face.x -= Math.sign(landmarks.eye.x) * 0.031;
       landmarks.face.y -= 0.035;
     },
   };
@@ -334,7 +373,7 @@ const fetchModel = async (url, onProgress) => {
 export const createHero = (THREE, { renderer, small, reducedMotion, deps, onModelProgress = () => {} }) => {
   const { RoomEnvironment } = deps;
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xffffff, 8, 42);
+  scene.fog = new THREE.Fog(0xffffff, 12, 64);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
@@ -345,6 +384,8 @@ export const createHero = (THREE, { renderer, small, reducedMotion, deps, onMode
     glowColor: { value: new THREE.Color() },
     glowI: { value: 0 },
     sunDir: { value: new THREE.Vector3(0, 0.1, -1) },
+    time: { value: 0 },
+    cloudI: { value: 0 },
   };
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(90, 48, 24),
@@ -356,8 +397,12 @@ export const createHero = (THREE, { renderer, small, reducedMotion, deps, onMode
       vertexShader: "varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
       fragmentShader: `
         uniform vec3 zenith; uniform vec3 mid; uniform vec3 horizon;
-        uniform vec3 glowColor; uniform float glowI; uniform vec3 sunDir;
+        uniform vec3 glowColor; uniform float glowI; uniform vec3 sunDir; uniform float time, cloudI;
         varying vec3 vPos;
+        float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float noise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+        float fbm(vec2 p){ float v = 0.0; float a = 0.5; for (int i = 0; i < ${small ? 4 : 5}; i++){ v += a * noise(p); p = p * 2.07 + vec2(11.3, 5.7); a *= 0.5; } return v; }
         void main(){
           vec3 d = normalize(vPos);
           float y = max(d.y, 0.0);
@@ -366,10 +411,24 @@ export const createHero = (THREE, { renderer, small, reducedMotion, deps, onMode
           float s = max(dot(d, normalize(sunDir)), 0.0);
           float band = 1.0 - smoothstep(0.0, 0.35, y);
           col += glowColor * glowI * (pow(s, 5.0) * (0.35 + 0.45 * band) + pow(s, 48.0) * 0.6);
+          // Fair-weather clouds on a flat layer overhead, thinning to haze at
+          // the horizon; lit from the sun side by comparing two samples.
+          if (cloudI > 0.01 && d.y > 0.02) {
+            vec2 cp = d.xz / (d.y + 0.16) * 1.35 + vec2(time * 0.006, 0.0);
+            float n = fbm(cp);
+            float cover = smoothstep(0.5, 0.78, n) * smoothstep(0.03, 0.2, d.y);
+            if (cover > 0.004) {
+            float lit = clamp((n - fbm(cp + normalize(sunDir.xz + 1e-3) * 0.18)) * 3.0 + 0.62, 0.0, 1.0);
+            vec3 cc = mix(mix(mid, zenith, 0.35) * 0.92, vec3(1.0) * 0.35 + horizon * 0.72, lit);
+            col = mix(col, cc, cover * cloudI);
+            }
+          }
           gl_FragColor = vec4(col, 1.0);
         }`,
     })
   );
+  // After the other opaque things, so only the visible sky is shaded.
+  sky.renderOrder = 1;
   scene.add(sky);
 
   const starGeo = new THREE.BufferGeometry();
@@ -393,10 +452,31 @@ export const createHero = (THREE, { renderer, small, reducedMotion, deps, onMode
   moon.renderOrder = -1;
   scene.add(moon);
 
-  const farHillMat = new THREE.MeshBasicMaterial({ fog: false });
-  const nearHillMat = new THREE.MeshBasicMaterial({ fog: false });
-  scene.add(new THREE.Mesh(hillRing(THREE, 62, 2.2, 2.6, 1.3), farHillMat));
-  scene.add(new THREE.Mesh(hillRing(THREE, 48, 1.1, 1.8, 4.2), nearHillMat));
+  // Hills fade from haze at the foot to their own colour at the crest, with
+  // soft patches of light and wood on the slopes.
+  const hillMat = () =>
+    new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      fog: false,
+      uniforms: { color: { value: new THREE.Color() }, haze: { value: new THREE.Color() } },
+      vertexShader: "attribute float shade; varying float vS; varying vec3 vP; void main(){ vS = shade; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: `
+        uniform vec3 color, haze; varying float vS; varying vec3 vP;
+        float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float noise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+        void main(){
+          vec2 q = vec2(atan(vP.z, vP.x) * 40.0, vP.y * 2.2);
+          float n = noise(q * 0.6) * 0.6 + noise(q * vec2(2.4, 3.0)) * 0.4;
+          vec3 c = color * (0.82 + 0.36 * n);
+          c *= mix(1.0, 0.72, smoothstep(1.02, 1.12, vS));
+          gl_FragColor = vec4(mix(haze, c, smoothstep(0.0, 0.95, vS)), 1.0);
+        }`,
+    });
+  const hillMats = [hillMat(), hillMat(), hillMat()];
+  scene.add(new THREE.Mesh(hillRing(THREE, 74, 5.2, 3.6, 2.4), hillMats[0]));
+  scene.add(new THREE.Mesh(hillRing(THREE, 62, 2.6, 2.4, 1.3), hillMats[1]));
+  scene.add(new THREE.Mesh(hillRing(THREE, 48, 0.9, 1.3, 4.2, 0.75), hillMats[2]));
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x335533, 0.6);
   scene.add(hemi);
@@ -464,7 +544,7 @@ export const createHero = (THREE, { renderer, small, reducedMotion, deps, onMode
         "#include <color_fragment>\n diffuseColor.rgb *= mix(0.45, 1.15, smoothstep(0.0, 1.0, vH));"
       );
   };
-  const count = small ? 14000 : 42000;
+  const count = small ? 15000 : 46000;
   const grass = new THREE.InstancedMesh(bladeGeo, bladeMat, count);
   grass.receiveShadow = true;
   const m = new THREE.Matrix4();
@@ -475,16 +555,58 @@ export const createHero = (THREE, { renderer, small, reducedMotion, deps, onMode
     const r = 0.3 + Math.pow(Math.random(), 1.6) * 11;
     const a = Math.random() * Math.PI * 2;
     const z = Math.sin(a) * r;
-    const h = (0.07 + Math.random() * 0.12) * (z > 0.6 ? 0.45 : 1);
+    const clump = 0.7 + 0.6 * (0.5 + 0.5 * Math.sin(Math.cos(a) * r * 2.1 + 1.3) * Math.sin(z * 2.6));
+    const h = (0.07 + Math.random() * 0.12) * (z > 0.6 ? 0.45 : 1) * clump;
     q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.random() * Math.PI * 2);
     tilt.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (Math.random() - 0.5) * 0.5);
     q.multiply(tilt);
     m.compose(new THREE.Vector3(Math.cos(a) * r, 0, z), q, new THREE.Vector3(1, h, 1));
     grass.setMatrixAt(i, m);
-    c.setHSL(0.25 + Math.random() * 0.08, 0.45 + Math.random() * 0.25, 0.3 + Math.random() * 0.16);
+    // Fresh green with drier, yellower patches.
+    const dry = 0.5 + 0.5 * Math.sin(Math.cos(a) * r * 0.9 + 0.4) * Math.cos(z * 1.1);
+    c.setHSL(0.21 + 0.06 * (1 - dry) + Math.random() * 0.05, 0.42 + Math.random() * 0.22, 0.33 + 0.07 * dry + Math.random() * 0.16);
     grass.setColorAt(i, c);
   }
   scene.add(grass);
+
+  // Wild flowers in Ayu's oranges, yellow and off-white: one crossed-petal
+  // head each, swaying with the grass, kept clear of where Om stands.
+  const petalGeo = new THREE.CircleGeometry(1, 6);
+  const petalMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  petalMat.onBeforeCompile = (shader) => {
+    shader.uniforms.time = grassUniforms.time;
+    shader.uniforms.sway = grassUniforms.sway;
+    shader.vertexShader =
+      "uniform float time; uniform float sway; varying vec2 vQ;\n" +
+      shader.vertexShader
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\n vQ = position.xy;")
+        .replace("#include <project_vertex>", `
+          vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
+          mvPosition.x += sway * 0.02 * sin(time * 1.6 + instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.5);
+          mvPosition = modelViewMatrix * mvPosition;
+          gl_Position = projectionMatrix * mvPosition;`);
+    shader.fragmentShader =
+      "varying vec2 vQ;\n" +
+      shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        float fr = length(vQ); float fa = atan(vQ.y, vQ.x);
+        if (fr > 0.55 + 0.45 * abs(cos(fa * 2.5))) discard;
+        diffuseColor.rgb = mix(vec3(0.95, 0.62, 0.08), diffuseColor.rgb * (0.75 + 0.35 * fr), smoothstep(0.2, 0.3, fr));`
+      );
+  };
+  const flowers = new THREE.InstancedMesh(petalGeo, petalMat, small ? 160 : 420);
+  const petals = ["#F15C3E", "#FFF35C", "#FAF7F5", "#FFCAC4"];
+  for (let i = 0; i < flowers.count; i++) {
+    const r = 1.1 + Math.pow(Math.random(), 1.3) * 8;
+    const a = Math.random() * Math.PI * 2;
+    const s = 0.016 + Math.random() * 0.016;
+    q.setFromEuler(new THREE.Euler(-0.9 + (Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 1.2, 0));
+    m.compose(new THREE.Vector3(Math.cos(a) * r, 0.1 + Math.random() * 0.08, Math.sin(a) * r), q, new THREE.Vector3(s, s, s));
+    flowers.setMatrixAt(i, m);
+    flowers.setColorAt(i, c.set(petals[Math.floor(Math.random() * petals.length)]));
+  }
+  scene.add(flowers);
 
   // ---------- Om ----------
   // Placeholder figure from primitives (character.js). If a modelled avatar
@@ -548,6 +670,8 @@ export const createHero = (THREE, { renderer, small, reducedMotion, deps, onMode
   const ca = new THREE.Color();
   const cb = new THREE.Color();
 
+  // dusk: 0 the time of day in Mumbai → 1 the footer's ember dusk.
+  let dusk = 0;
   const applyTime = () => {
     const hr = istHour();
     let i = 0;
@@ -555,8 +679,12 @@ export const createHero = (THREE, { renderer, small, reducedMotion, deps, onMode
     const A = PHASES[i];
     const B = PHASES[i + 1];
     const t = (hr - A.h) / (B.h - A.h);
-    const col = (k) => ca.set(A[k]).lerp(cb.set(B[k]), t).clone();
-    const num = (k) => A[k] + (B[k] - A[k]) * t;
+    const col = (k) => {
+      ca.set(A[k]).lerp(cb.set(B[k]), t);
+      if (!EMBER_VIA[k]) return ca.lerp(cb.set(EMBER[k]), dusk).clone();
+      return ca.lerp(cb.set(EMBER_VIA[k]), Math.min(1, dusk * 2.5)).lerp(cb.set(EMBER[k]), clamp((dusk - 0.4) / 0.6, 0, 1)).clone();
+    };
+    const num = (k) => lerp(A[k] + (B[k] - A[k]) * t, EMBER[k], dusk);
 
     const horizon = col("horizon");
     const grassCol = col("grass");
@@ -565,17 +693,26 @@ export const createHero = (THREE, { renderer, small, reducedMotion, deps, onMode
     skyUniforms.horizon.value.copy(horizon);
     skyUniforms.glowColor.value.copy(col("glow"));
     skyUniforms.glowI.value = num("glowI");
-    groundMat.color.copy(grassCol).multiplyScalar(0.9);
-    bladeMat.color.set(0xffffff).lerp(grassCol, 0.35);
-    nearHillMat.color.copy(grassCol).multiplyScalar(0.55).lerp(horizon, 0.38);
-    farHillMat.color.copy(grassCol).multiplyScalar(0.55).lerp(horizon, 0.62);
-    scene.fog.color.copy(nearHillMat.color);
+    skyUniforms.cloudI.value = clamp((num("envI") - 0.2) / 0.4, 0.12, 0.9) * (1 - 0.65 * dusk);
+    // The soil texture averages mid-grey; lift it to the tone of the blades so
+    // the meadow carries on past the last of them.
+    groundMat.color.copy(grassCol).multiplyScalar(1.9);
+    bladeMat.color.set(0xffffff).lerp(grassCol, 0.35).lerp(cb.set(EMBER.blade), dusk);
+    petalMat.color.set(0xffffff).lerp(cb.set(EMBER.horizon), dusk * 0.7);
+    hillMats.forEach((mat, k) => {
+      mat.uniforms.color.value.copy(grassCol).multiplyScalar(0.62).lerp(horizon, [0.66, 0.44, 0.16][k]).lerp(cb.set(EMBER.hills[k]), clamp((dusk - 0.3) / 0.7, 0, 1));
+      mat.uniforms.haze.value.copy(grassCol).lerp(horizon, [0.85, 0.7, 0.42][k]).lerp(cb.set(EMBER.haze[k]), clamp((dusk - 0.3) / 0.7, 0, 1));
+    });
+    // Far grass melts into the haze at the foot of the nearest hills.
+    scene.fog.color.copy(hillMats[2].uniforms.haze.value);
     hemi.color.copy(skyUniforms.zenith.value).lerp(new THREE.Color(0xffffff), 0.5);
     hemi.groundColor.copy(grassCol);
     hemi.intensity = 0.35 + num("envI") * 0.4;
     key.color.copy(col("light"));
     key.intensity = num("lightI");
     scene.environmentIntensity = num("envI");
+    // Low sun and moonlight come from behind Om: more fill keeps his face readable.
+    fill.intensity = 0.3 + 1.3 * clamp(0.85 - num("envI"), 0, 0.65);
     // Om has no texture to glow; lift his materials a little after dark.
     const glow = Math.max(0, num("emissive") - 0.18) * 1.2;
     om.materials.forEach((mat) => {
@@ -587,6 +724,7 @@ export const createHero = (THREE, { renderer, small, reducedMotion, deps, onMode
     });
     starMat.opacity = 0.85 * clamp((0.5 - num("envI")) / 0.3, 0, 1);
 
+    sunMat.opacity = moonMat.opacity = 1 - dusk;
     const p = (hr - SUNRISE) / (SUNSET - SUNRISE);
     const up = p > -0.06 && p < 1.06;
     const elev = Math.sin(clamp(p, 0, 1) * Math.PI);
@@ -618,7 +756,13 @@ export const createHero = (THREE, { renderer, small, reducedMotion, deps, onMode
   const camPos = new THREE.Vector3();
   const camTarget = new THREE.Vector3();
   const update = ({ t, dt, time, reverse }) => {
+    const d = reverse ? 1 - smoothstep(0.05, 0.62, t) : 0;
+    if (Math.abs(d - dusk) > 0.004 || (d !== dusk && (d === 0 || d === 1))) {
+      dusk = d;
+      applyTime();
+    }
     grassUniforms.time.value = time;
+    skyUniforms.time.value = reducedMotion ? 0 : time;
     // Idle motion fades out as the camera closes in so the eye holds still.
     const idle = 1 - smoothstep(0.3, 0.6, t);
     om.update({ time, dt, idle, look: 1 - smoothstep(0.4, 0.75, t) });

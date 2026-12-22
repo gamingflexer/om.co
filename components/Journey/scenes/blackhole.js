@@ -1,4 +1,5 @@
 import { lerp, milkyWay, smoothstep, track } from "../util";
+import { holeDir } from "./stars";
 
 // A Schwarzschild black hole with a thin accretion disc, in the spirit of the
 // Interstellar renders: light is bent around the hole, so the far side of the
@@ -44,15 +45,23 @@ export const createBlackHole = async (THREE, { renderer, small, tier, reducedMot
       uniform vec3 pDir; uniform float beacon;
       #define PI 3.14159265
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p){
+      // Value noise that repeats every per cells in x, so the disc has no
+      // seam where the azimuth wraps round.
+      float noise(vec2 p, float per){
         vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
-        return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
+        float x0 = mod(i.x, per); float x1 = mod(i.x + 1.0, per);
+        return mix(mix(hash(vec2(x0, i.y)), hash(vec2(x1, i.y)), f.x), mix(hash(vec2(x0, i.y + 1.0)), hash(vec2(x1, i.y + 1.0)), f.x), f.y);
       }
-      float fbm(vec2 p){ float v = 0.0; float a = 0.5; for (int i = 0; i < 4; i++){ v += a * noise(p); p = p * 2.1 + 3.7; a *= 0.5; } return v; }
+      float fbm(vec2 p, float per){ float v = 0.0; float a = 0.5; for (int i = 0; i < 4; i++){ v += a * noise(p, per); p = p * 2.0 + vec2(0.0, 3.7); per *= 2.0; a *= 0.5; } return v; }
       vec3 skyColor(vec3 d){
         vec3 g = skyRot * d;
-        vec2 uv = vec2(atan(g.z, g.x) / (2.0 * PI) + 0.5, asin(clamp(g.y, -1.0, 1.0)) / PI + 0.5);
-        vec3 c = texture2D(sky, uv).rgb * 0.55;
+        // Same handedness as the sky dome of the other stages.
+        vec2 uv = vec2(atan(g.z, -g.x) / (2.0 * PI), asin(clamp(g.y, -1.0, 1.0)) / PI + 0.5);
+        // Where the panorama wraps, u jumps by one between neighbours; undo
+        // that in the gradients or the join shows as a dark hairline.
+        vec2 gx = dFdx(uv); vec2 gy = dFdy(uv);
+        gx.x -= floor(gx.x + 0.5); gy.x -= floor(gy.x + 0.5);
+        vec3 c = textureGrad(sky, uv, gx, gy).rgb * 0.85;
         // The supergiant: a hot point with a soft halo (angles in radians).
         float th2 = max(2.0 * (1.0 - dot(d, pDir)), 0.0);
         c += vec3(0.72, 0.84, 1.0) * beacon * (7.0 * exp(-th2 / 1.4e-5) + 0.35 * exp(-th2 / 2.0e-4));
@@ -60,9 +69,9 @@ export const createBlackHole = async (THREE, { renderer, small, tier, reducedMot
       }
       // Black-body-ish ramp from a normalised temperature.
       vec3 bb(float t){
-        vec3 c = mix(vec3(0.9, 0.18, 0.03), vec3(1.0, 0.55, 0.18), smoothstep(0.0, 0.35, t));
-        c = mix(c, vec3(1.0, 0.86, 0.6), smoothstep(0.3, 0.65, t));
-        c = mix(c, vec3(0.92, 0.95, 1.0), smoothstep(0.6, 1.0, t));
+        vec3 c = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.42, 0.09), smoothstep(0.2, 0.5, t));
+        c = mix(c, vec3(1.0, 0.78, 0.45), smoothstep(0.45, 0.8, t));
+        c = mix(c, vec3(1.0, 0.95, 0.88), smoothstep(0.75, 1.0, t));
         return c;
       }
       // Disc radiance and opacity at (r, azimuth) with Keplerian shear.
@@ -70,12 +79,13 @@ export const createBlackHole = async (THREE, { renderer, small, tier, reducedMot
         float w = pow(r, -1.5) * 0.9;
         float a1 = az - w * time;
         float lr = log(r);
-        float n = fbm(vec2(a1 * 3.0, lr * 9.0)) * 0.6 + fbm(vec2(a1 * 9.0 + 2.0, lr * 22.0)) * 0.4;
-        float streak = fbm(vec2(a1 * 1.5, lr * 40.0 + 7.0));
+        float A = a1 / (2.0 * PI);
+        float n = fbm(vec2(A * 19.0, lr * 9.0), 19.0) * 0.6 + fbm(vec2(A * 57.0, lr * 22.0), 57.0) * 0.4;
+        float streak = fbm(vec2(A * 9.0, lr * 40.0 + 7.0), 9.0);
         float d = smoothstep(0.0, 0.25, (r - rIn) / rIn) * (1.0 - smoothstep(0.55, 1.0, (r - rIn) / (rOut - rIn)));
         d *= 0.55 + 0.75 * n;
         float temp = pow(rIn / r, 0.75);
-        float I = pow(temp, 3.2) * (0.7 + 0.9 * n) * (0.7 + 0.6 * streak) * 1.5;
+        float I = pow(temp, 2.1) * (0.35 + 1.5 * n) * (0.55 + 0.9 * streak) * 1.9;
         return vec4(bb(temp) * I, clamp(d * (0.7 + 0.5 * streak), 0.0, 1.0));
       }
       void main(){
@@ -154,7 +164,10 @@ export const createBlackHole = async (THREE, { renderer, small, tier, reducedMot
           // half a step's angle): dP/dphi ∝ -(u'/u) n + n'.
           vec3 n = cos(phi) * e1 + sin(phi) * e2;
           vec3 nP = -sin(phi) * e1 + cos(phi) * e2;
-          outDir = normalize(-(du / u) * n + nP);
+          // Scaled by u so it also holds when the last step overshoots infinity
+          // (u < 0). Dividing by u flipped those rays backwards, which drew
+          // rings of the wrong sky round the hole.
+          outDir = normalize(-du * n + u * nP);
           col += (1.0 - acc) * skyColor(outDir);
         }
         col *= glow;
@@ -165,9 +178,6 @@ export const createBlackHole = async (THREE, { renderer, small, tier, reducedMot
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: rt.texture, depthTest: false, depthWrite: false }));
   scene.add(quad);
 
-  // The sky is rotated so the galactic plane runs diagonally behind the hole.
-  const skyM = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.9, 0.3, 0.5));
-  uniforms.skyRot.value.setFromMatrix4(skyM);
   const discM = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.0, 0.0, 0.0));
   uniforms.discN.value.set(0, 1, 0).applyMatrix4(discM).normalize();
 
@@ -203,6 +213,15 @@ export const createBlackHole = async (THREE, { renderer, small, tier, reducedMot
     const f = end.clone().negate().normalize();
     const left = new THREE.Vector3().crossVectors(up, f).normalize();
     uniforms.pDir.value.copy(f).multiplyScalar(Math.cos(1.2)).addScaledVector(left, Math.sin(1.2)).addScaledVector(up, -0.08).normalize();
+  }
+  // Turn the sky so the opening view has the same stars behind the hole as the
+  // end of the stars stage: the cross-fade then keeps the Milky Way in place.
+  {
+    const p0 = camAt(0, new THREE.Vector3());
+    const O = new THREE.Vector3();
+    const here = new THREE.Matrix4().lookAt(O, p0.clone().negate(), up);
+    const there = new THREE.Matrix4().lookAt(O, holeDir(THREE), up);
+    uniforms.skyRot.value.setFromMatrix4(there.multiply(here.transpose()));
   }
   const update = ({ t, time }) => {
     uniforms.time.value = reducedMotion ? 0 : time;

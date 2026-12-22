@@ -32,7 +32,7 @@ const RING_IN = 1.11;
 const RING_OUT = 2.33;
 // Display scale: 1 within D0 of the camera, then growing as distance^P, so
 // apparent size falls off as distance^(P-1) rather than 1/distance.
-const D0 = 20;
+const D0 = 13;
 const P = 0.7;
 const displayScale = (dist) => Math.pow(Math.max(1, dist / D0), P);
 
@@ -142,7 +142,7 @@ export const createSolar = async (THREE, { tier, small }) => {
   // pixels, so larger maps would only add download.
   const [earthTex, sky, ringTex, ...planetTex] = await Promise.all([
     loadTexture(THREE, "/space/earth_day_2k.jpg"),
-    createSky(THREE, { radius: 9000, tier, intensity: 0.5 }),
+    createSky(THREE, { radius: 9000, tier, intensity: 1.1 }),
     loadTexture(THREE, "/space/saturn_ring.png", { anisotropy: 4 }),
     ...PLANETS.map((p) => (p.tex ? loadTexture(THREE, `/space/${p.tex}_1k.jpg`, { anisotropy: 4 }) : null)),
   ]);
@@ -173,7 +173,8 @@ export const createSolar = async (THREE, { tier, small }) => {
         float lanes = pow(1.0 - abs(noise(q * 64.0 + time * 0.015 + 9.0) * 2.0 - 1.0), 4.0);
         float gran = (0.86 + 0.22 * cells) * (1.0 - 0.3 * lanes);
         // Supergranulation / large-scale mottling.
-        gran *= 0.95 + 0.1 * fbm(q * 6.0);
+        float big = fbm(q * 5.0 + time * 0.01);
+        gran *= 0.72 + 0.56 * big;
         // Sunspots in two belts, umbra inside penumbra.
         float lat = abs(q.y);
         float belt = smoothstep(0.08, 0.2, lat) * (1.0 - smoothstep(0.45, 0.6, lat));
@@ -186,8 +187,8 @@ export const createSolar = async (THREE, { tier, small }) => {
         float fac = smoothstep(0.55, 0.8, fbm(q * 14.0 + 21.0)) * pow(1.0 - mu, 1.5) * 0.35;
         // Limb darkening (visible light): I/I0 = 0.3 + 0.93mu - 0.23mu^2.
         float ld = 0.3 + 0.93 * mu - 0.23 * mu * mu;
-        vec3 centre = vec3(1.0, 0.8, 0.5);
-        vec3 edge = vec3(1.0, 0.45, 0.12);
+        vec3 centre = vec3(1.0, 0.7, 0.34);
+        vec3 edge = vec3(1.0, 0.3, 0.05);
         vec3 col = mix(edge, centre, smoothstep(0.0, 0.7, mu));
         col *= gran * spot + fac;
         col *= ld;
@@ -241,12 +242,12 @@ export const createSolar = async (THREE, { tier, small }) => {
           float ang = atan(q.y, q.x);
           if (r < 0.98) discard;
           // Streamers: narrow radial rays that drift very slowly.
-          float ray = fbm(vec2(ang * 9.0 + 0.4 * sin(time * 0.02), log(r) * 1.2)) * 0.7 + fbm(vec2(ang * 28.0 + 7.0, log(r) * 2.5 + time * 0.01)) * 0.3;
-          ray = pow(smoothstep(0.25, 0.9, ray), 1.2);
+          float ray = fbm(vec2(ang * 4.0 + 0.4 * sin(time * 0.02), log(r) * 0.8)) * 0.75 + fbm(vec2(ang * 13.0 + 7.0, log(r) * 1.8 + time * 0.01)) * 0.25;
+          ray = 0.25 + 0.75 * smoothstep(0.2, 0.85, ray);
           float equatorial = 0.45 + 0.55 * pow(abs(cos(ang)), 0.8);
           float streamers = ray * equatorial * pow(1.0 / r, 2.5) * 1.0;
           // Inner K-corona: smooth, bright, falls off fast.
-          float inner = exp(-(r - 1.0) * 7.0) * 0.6;
+          float inner = exp(-(r - 1.0) * 4.5) * 0.75;
           // Prominences: a few loops of cooler red plasma at the limb.
           float prom = 0.0;
           for (int k = 0; k < 4; k++) {
@@ -258,11 +259,12 @@ export const createSolar = async (THREE, { tier, small }) => {
           }
           vec3 col = vec3(1.0, 0.82, 0.58) * (streamers + inner) + vec3(1.0, 0.3, 0.2) * prom * 1.8;
           float a = clamp(streamers + inner + prom, 0.0, 1.0);
-          gl_FragColor = vec4(col * fade, a * fade);
+          float rimFade = 1.0 - smoothstep(5.0, 8.0, r);
+          gl_FragColor = vec4(col * fade * rimFade, a * fade * rimFade);
         }`,
     })
   );
-    scene.add(coronaPlane);
+  scene.add(coronaPlane);
   // Soft wide glow so the Sun still reads from far out (no lens cross).
   const corona = new THREE.Sprite(new THREE.SpriteMaterial({ map: glareTexture(THREE, 512, false), color: 0xffc27a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.8 }));
   scene.add(corona);
@@ -271,7 +273,7 @@ export const createSolar = async (THREE, { tier, small }) => {
   // so the scene needs no three.js lights.
   const days = (Date.now() - Date.UTC(2000, 0, 1, 12)) / 86400000;
   const planets = [];
-  const orbitMat = new THREE.LineBasicMaterial({ color: 0x6f86b8, transparent: true, opacity: 0.22, depthWrite: false });
+  const orbitMat = new THREE.LineBasicMaterial({ color: 0x9dbbff, transparent: true, opacity: 0.85, depthWrite: false });
   // Unit spheres; each planet's group carries position, axial tilt and the
   // display radius as its scale, and the globe spins inside it (so the
   // rings, also in the group, keep their orientation).
@@ -346,7 +348,7 @@ export const createSolar = async (THREE, { tier, small }) => {
   const earthPos = planets.find((p) => p.earth).pos.clone();
   // Orbit lines read as stray straight lines when seen edge-on; fade them
   // in as the camera climbs above the ecliptic.
-  const setOrbitVisibility = (elev) => (orbitMat.opacity = 0.22 * smoothstep(0.12, 0.5, elev));
+  const setOrbitVisibility = (elev) => (orbitMat.opacity = 0.85 * smoothstep(0.12, 0.5, elev));
 
   // Asteroid belt and Kuiper belt as faint point clouds.
   const belt = (count, r0, r1, spread, seed, bright) => {

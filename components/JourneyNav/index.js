@@ -50,7 +50,7 @@ const JourneyNav = ({ sound, tone }) => {
     onPointerUp: () => sound && sound.clickUp(),
   };
   const links = [
-    { id: "resume", label: "Resume", href: "/om-surve-resume.pdf", icon: ICONS.resume, external: true },
+    { id: "resume", label: "Resume", href: data.resumeUrl, icon: ICONS.resume, external: true, text: true },
     { id: "blogs", label: "Blogs", href: "/blogs/", icon: ICONS.blogs },
     // eslint-disable-next-line @next/next/no-img-element -- static export, no image optimisation
     { id: "ayu", label: "Ayu Health", href: "https://www.ayuapp.com/", icon: <img src="/images/ayu-logo.svg" alt="" width="22" height="20" />, external: true },
@@ -74,6 +74,7 @@ const JourneyNav = ({ sound, tone }) => {
             {...handlers}
           >
             {l.icon}
+            {l.text && <span className="journey-nav__text">{l.label}</span>}
           </a>
         ))}
       </nav>

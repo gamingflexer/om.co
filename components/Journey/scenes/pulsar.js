@@ -16,7 +16,7 @@ import { makeEjecta } from "./supernova";
 export const createPulsar = async (THREE, { tier, small, reducedMotion }) => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 20000);
-  const sky = await createSky(THREE, { radius: 9000, tier, intensity: 0.45 });
+  const sky = await createSky(THREE, { radius: 9000, tier, intensity: 0.75 });
   // Same patch of sky as the supernova stage: it is the same place.
   sky.group.rotation.set(0.7, 1.9, 0.2);
   scene.add(sky.group);
@@ -50,15 +50,17 @@ export const createPulsar = async (THREE, { tier, small, reducedMotion }) => {
         return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
       void main(){
         vec3 V = normalize(cameraPosition - vW);
-        float edge = pow(1.0 - abs(dot(normalize(vN), V)), 1.2); // brighter through the thick middle
+        // The cone's walls face us along its axis and turn away at its sides:
+        // weighting by that reads as a solid shaft of light with soft edges.
+        float edge = pow(abs(dot(normalize(vN), V)), 2.2);
         float along = vUv.y; // 0 at the pole, 1 at the far end
         float streak = noise(vec2(vUv.x * 10.0, along * 5.0 - time * 1.2)) * 0.6 + noise(vec2(vUv.x * 30.0 + 3.0, along * 14.0 - time * 2.2)) * 0.4;
         // Smooth fall-off along the beam and soft edges; the streaks only
         // modulate gently so the beam reads as a glow, not a striped tube.
-        float a = pow(1.0 - along, 1.6) * (0.2 + 0.8 * edge) * (0.7 + 0.3 * streak);
+        float a = pow(1.0 - along, 2.2) * edge * (0.8 + 0.2 * streak);
         a *= smoothstep(0.0, 0.08, along);
-        vec3 col = mix(vec3(0.6, 0.78, 1.0), vec3(0.92, 0.96, 1.0), streak);
-        gl_FragColor = vec4(col * a * 0.45 * fade, a * fade * 0.4);
+        vec3 col = mix(vec3(0.3, 0.6, 1.0), vec3(0.95, 0.98, 1.0), exp(-along * 7.0));
+        gl_FragColor = vec4(col * a * (0.55 + 1.6 * exp(-along * 14.0)) * fade, a * fade * 0.4);
       }`,
   });
   const beamGeo = new THREE.CylinderGeometry(0.3, 1.6, 60, 48, 1, true);

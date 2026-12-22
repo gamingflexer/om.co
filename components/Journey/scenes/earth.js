@@ -22,12 +22,12 @@ export const createEarth = async (THREE, { tier, maxTex }) => {
 
   const high = tier === "h" && maxTex >= 8192;
   const [day, night, clouds, detail, moonTex, sky] = await Promise.all([
-    loadTexture(THREE, high ? "/space/earth_day_8k.jpg" : tier === "h" ? "/space/earth_day_4k.jpg" : "/space/earth_day_2k.jpg", { anisotropy: 16 }),
+    loadTexture(THREE, high ? "/space/earth_day_8k.webp" : tier === "h" ? "/space/earth_day_4k.jpg" : "/space/earth_day_2k.jpg", { anisotropy: 16 }),
     loadTexture(THREE, tier === "h" ? "/space/earth_night_4k.jpg" : "/space/earth_night_2k.jpg"),
-    loadTexture(THREE, tier === "h" ? "/space/earth_clouds_4k.jpg" : "/space/earth_clouds_2k.jpg", { srgb: false, wrap: true }),
-    loadTexture(THREE, "/space/earth_india_3k.jpg", { anisotropy: 16 }),
-    loadTexture(THREE, "/space/moon_2k.jpg"),
-    createSky(THREE, { radius: 2500, tier, intensity: 0.5 }),
+    loadTexture(THREE, tier === "h" ? "/space/earth_clouds_4k.webp" : "/space/earth_clouds_2k.jpg", { srgb: false, wrap: true }),
+    loadTexture(THREE, tier === "h" ? "/space/earth_india_3k.webp" : "/space/earth_india_1k.webp", { anisotropy: tier === "h" ? 16 : 8 }),
+    loadTexture(THREE, tier === "h" ? "/space/moon_2k.jpg" : "/space/moon_1k.webp"),
+    createSky(THREE, { radius: 2500, tier, intensity: 0.8 }),
   ]);
   // The sky is tilted so Earth's axis is not aligned with the galactic pole.
   sky.group.rotation.set(1.1, 0.4, 0.3);
@@ -74,7 +74,10 @@ export const createEarth = async (THREE, { tier, maxTex }) => {
         vec3 Lt = L - N * NdL;
         vec2 sh = vec2(dot(Lt, east) / c, dot(Lt, north)) * 0.0045;
         float cloudShadow = texture2D(cloudMap, cuv + sh).r;
-        float ocean = smoothstep(0.01, 0.08, day.b - max(day.r, day.g) * 1.05);
+        // Water mask from a blurred sample, so islets and reefs do not punch
+        // hard black holes in the glint.
+        vec3 wide = texture2D(dayMap, vUv, 4.0).rgb;
+        float ocean = smoothstep(0.004, 0.06, wide.b - max(wide.r, wide.g) * 1.05);
         // Sunlit surface: Lambert with a soft terminator and a little
         // sky-blue ambient from the atmosphere; snow/ice stays bright.
         vec3 sunCol = vec3(1.0, 0.96, 0.9);
@@ -85,7 +88,7 @@ export const createEarth = async (THREE, { tier, maxTex }) => {
         vec3 H = normalize(L + V);
         float NdH = max(dot(N, H), 0.0);
         float fresnel = pow(1.0 - NdV, 4.0);
-        float glint = (pow(NdH, 220.0) * 1.6 + pow(NdH, 24.0) * 0.12) * ocean * dayAmt;
+        float glint = (pow(NdH, 260.0) * 0.5 + pow(NdH, 30.0) * 0.06) * ocean * dayAmt;
         surf += glint * vec3(1.0, 0.95, 0.85) * (0.35 + 0.65 * fresnel + 0.3);
         surf = mix(surf, surf * 0.8 + vec3(0.02, 0.05, 0.1) * fresnel * dayAmt, ocean * 0.3);
         // The terminator: light reddens as it passes through more air.
@@ -130,7 +133,13 @@ export const createEarth = async (THREE, { tier, maxTex }) => {
         vec3 N = normalize(vN); vec3 L = normalize(sunDir); vec3 V = normalize(cameraPosition - vW);
         float c = texture2D(cloudMap, vec2(vUv.x + cloudShift, vUv.y)).r;
         float NdL = dot(N, L);
-        vec3 col = vec3(1.0, 0.98, 0.95) * (0.015 + 0.985 * max(NdL, 0.0)) * (0.8 + 0.2 * smoothstep(0.3, 0.9, c));
+        // Relief: compare with the cloud a little way towards the Sun, so the
+        // tops catch light and the far sides fall into shade.
+        vec3 E = normalize(vec3(N.z, 0.0, -N.x)); vec3 No = normalize(cross(N, E));
+        vec2 toSun = vec2(dot(L, E), dot(L, No)) * 0.0016;
+        float up = texture2D(cloudMap, vec2(vUv.x + cloudShift, vUv.y) + toSun).r;
+        float relief = clamp(0.86 + (c - up) * 2.2, 0.45, 1.25);
+        vec3 col = vec3(1.0, 0.98, 0.95) * (0.015 + 0.985 * max(NdL, 0.0)) * relief * (0.8 + 0.2 * smoothstep(0.3, 0.9, c));
         col *= mix(vec3(1.0), vec3(1.0, 0.55, 0.3), smoothstep(0.3, 0.0, NdL) * smoothstep(-0.2, 0.0, NdL));
         float a = smoothstep(0.05, 0.9, c) * 0.95;
         // Fade the thin shell at grazing angles so the limb stays clean.
@@ -212,7 +221,7 @@ export const createEarth = async (THREE, { tier, maxTex }) => {
     const camRot = t * 0.35 + spin * (1 - free);
     // Distance from the centre (log keyframes) and the viewing direction,
     // which drifts eastward so the planet turns beneath the camera.
-    const d = track([[0, 1.07], [0.18, 1.6], [0.4, 3.4], [0.62, 9], [0.82, 60], [1, 420]], t, { log: true });
+    const d = track([[0, 1.07], [0.18, 1.6], [0.4, 3.4], [0.6, 5.6], [0.84, 22], [1, 420]], t, { log: true });
     const lift = smoothstep(0.0, 0.5, t);
     camDir.copy(blr).applyAxisAngle(upRef, camRot + lerp(0.0, 0.5, lift)).normalize();
     // Tilt the approach so the horizon is visible from orbit.

@@ -78,10 +78,10 @@ export const createIris = (THREE) => {
         float crypt2 = fbm(p * 16.0 + 3.0);
         // Collarette: the wavy ridge a third of the way out.
         float collar = smoothstep(0.26, 0.34, rn + 0.03 * noise(vec2(ang * 9.0, 2.0))) * (1.0 - smoothstep(0.36, 0.5, rn));
-        vec3 dark = vec3(0.10, 0.05, 0.02);
-        vec3 brown = vec3(0.33, 0.165, 0.06);
-        vec3 amber = vec3(0.62, 0.36, 0.12);
-        vec3 honey = vec3(0.78, 0.52, 0.22);
+        vec3 dark = vec3(0.045, 0.02, 0.009);
+        vec3 brown = vec3(0.19, 0.088, 0.033);
+        vec3 amber = vec3(0.42, 0.215, 0.07);
+        vec3 honey = vec3(0.62, 0.37, 0.15);
         vec3 col = mix(dark, brown, smoothstep(0.25, 0.72, fiber));
         col = mix(col, amber, smoothstep(0.6, 0.92, fiber) * 0.75);
         col = mix(col, honey, smoothstep(0.78, 0.98, fiber) * collar * 0.9);
@@ -92,6 +92,7 @@ export const createIris = (THREE) => {
         col *= 1.0 - 0.35 * smoothstep(0.55, 0.9, crypt) * smoothstep(0.3, 0.5, rn) * (1.0 - smoothstep(0.5, 0.75, rn));
         col *= mix(0.45, 1.0, smoothstep(0.0, 0.2, rn));
         col *= 1.0 - 0.85 * smoothstep(0.8, 1.0, rn);
+        col *= 0.66;
         // Shadow of the upper lid on the iris (ambient occlusion).
         col *= 1.0 - 0.35 * smoothstep(0.3, 1.1, p.y);
 
@@ -127,7 +128,7 @@ export const createIris = (THREE) => {
         float inside = smoothstep(-0.01, 0.01, p.y - ll) * smoothstep(-0.01, 0.01, ul - p.y) * step(abs(p.x), 2.05);
 
         // ---- Skin, lids and lashes ----
-        vec3 skin = vec3(0.50, 0.255, 0.135);
+        vec3 skin = vec3(0.46, 0.245, 0.15);
         float pores = fbm(p * 18.0 + 7.0);
         skin *= 0.88 + 0.24 * pores;
         skin *= 0.92 + 0.16 * fbm(p * 3.0);
@@ -147,24 +148,28 @@ export const createIris = (THREE) => {
         float marginL = exp(-(p.y - ll) * (p.y - ll) * 500.0) * step(0.0, ll - p.y);
         skin = mix(skin, vec3(0.66, 0.42, 0.34), marginL * 0.7 * cornerM);
         // Under-eye shadow and the shading of the brow ridge.
-        skin *= 1.0 - 0.3 * smoothstep(0.0, 0.9, ll - p.y) * (1.0 - smoothstep(0.9, 1.6, ll - p.y));
+        skin *= 1.0 - 0.3 * smoothstep(0.0, 0.9, ll - p.y) * (1.0 - smoothstep(0.9, 1.6, ll - p.y)) * smoothstep(2.9, 1.4, abs(p.x));
         skin *= 1.0 - 0.25 * smoothstep(0.8, 2.4, p.y - ul);
         // Lashes: two rows of tapered strokes that fan away from the centre
         // and curl upwards.
         float lashAll = 0.0;
-        for (int row = 0; row < 2; row++) {
-          float fr = float(row);
-          float lx = p.x * (19.0 + 9.0 * fr) + 0.8 * noise(vec2(p.x * 5.0, 1.0 + fr)) + 0.37 * fr;
-          float id = floor(lx);
-          float n1 = hash(vec2(id, 1.0 + fr * 3.0));
-          float n2 = hash(vec2(id, 7.0 + fr * 3.0));
-          float len = (0.2 + 0.26 * n1) * (1.0 - 0.45 * smoothstep(1.0, 2.0, abs(p.x))) * (1.0 - 0.25 * fr);
-          float along = (p.y - ul + 0.03) / len;
-          float lean = (p.x * 0.9 + (n2 - 0.5) * 1.1) * along + (p.x * 0.5 + sign(p.x) * 0.25) * along * along;
-          float core = abs(fract(lx) - 0.5 - lean);
-          float wd = mix(0.2, 0.03, clamp(along, 0.0, 1.0));
-          float l = (1.0 - smoothstep(wd * 0.5, wd, core)) * step(0.0, along) * (1.0 - smoothstep(0.8, 1.0, along));
-          lashAll = max(lashAll, l * step(0.3, n1));
+        if (p.y > ul - 0.05 && p.y < ul + 0.75) {
+          // Each lash is a curve with its own root; the pixel checks the few
+          // roots whose lashes can lean across it.
+          const float FREQ = 13.0;
+          float id0 = floor((p.x - p.x * 0.28 * clamp((p.y - ul) * 2.0, 0.0, 1.0)) * FREQ);
+          for (int k = -3; k <= 3; k++) {
+            float id = id0 + float(k);
+            float n1 = hash(vec2(id, 1.0));
+            float n2 = hash(vec2(id, 7.0));
+            float x0 = (id + 0.15 + 0.7 * n2) / FREQ;
+            float len = (0.3 + 0.3 * n1) * (1.0 - 0.35 * smoothstep(1.2, 2.0, abs(x0)));
+            float al = (p.y - upperLid(x0) + 0.03) / len;
+            if (al < 0.0 || al > 1.0) continue;
+            float cx = x0 + len * ((x0 * 0.34 + (n1 - 0.5) * 0.35) * al + (x0 * 0.3) * al * al);
+            float wd = mix(0.026, 0.004, al * al) + 0.6 / (zoom * min(res.x, res.y));
+            lashAll = max(lashAll, 1.0 - smoothstep(wd * 0.45, wd, abs(p.x - cx)));
+          }
         }
         skin = mix(skin, vec3(0.04, 0.025, 0.02), lashAll * 0.92 * cornerM);
         // Lashes also fall across the top of the eye as a shadow.

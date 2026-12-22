@@ -53,10 +53,21 @@ const NEARBY = [
   ["Spica", 13.42, -11.16, 250, 1.0, -0.2],
 ];
 
+// Seen from the camera the Sun stands before Centaurus, and the turn to the
+// black hole sweeps along the Milky Way to the bright galactic centre. The
+// black-hole stage uses holeDir to put the same sky behind the hole.
+const TURN = 0.8;
+const viewDir = (THREE) => new THREE.Vector3(-0.7, 0.16, -0.7).normalize();
+export const holeDir = (THREE) => {
+  const toSun = viewDir(THREE).negate();
+  const left = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), toSun).normalize();
+  return toSun.multiplyScalar(Math.cos(TURN)).addScaledVector(left, Math.sin(TURN)).normalize();
+};
+
 export const createStars = async (THREE, { tier, small }) => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.001, 50000);
-  const sky = await createSky(THREE, { radius: 20000, tier, intensity: 0.5 });
+  const sky = await createSky(THREE, { radius: 20000, tier, intensity: 1.0 });
   scene.add(sky.group);
 
   const n = NEARBY.length;
@@ -73,7 +84,7 @@ export const createStars = async (THREE, { tier, small }) => {
     const lum = Math.pow(10, -0.4 * (absM - 4.8)); // relative to the Sun
     const b = 0.5 + 0.5 * Math.min(1.5, Math.pow(lum, 0.35));
     col.set([c[0] * b, c[1] * b, c[2] * b], i * 3);
-    size[i] = 0.12 + 0.3 * Math.min(2, Math.pow(lum, 0.3)) * 0.4;
+    size[i] = 0.24 + 0.34 * Math.min(2, Math.pow(lum, 0.3)) * 0.6;
     phase[i] = Math.random() * 6.28;
   });
   const geo = new THREE.BufferGeometry();
@@ -81,7 +92,7 @@ export const createStars = async (THREE, { tier, small }) => {
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   geo.setAttribute("size", new THREE.BufferAttribute(size, 1));
   geo.setAttribute("phase", new THREE.BufferAttribute(phase, 1));
-  const starMat = pointsMaterial(THREE, { map: spriteTexture(THREE, { core: 0.8 }), intensity: 1.4, minPx: 2, maxPx: 26 });
+  const starMat = pointsMaterial(THREE, { map: spriteTexture(THREE, { core: 0.8 }), intensity: 2.6, minPx: 3, maxPx: 40 });
   const near = new THREE.Points(geo, starMat);
   near.frustumCulled = false;
   scene.add(near);
@@ -109,7 +120,7 @@ export const createStars = async (THREE, { tier, small }) => {
   fgeo.setAttribute("color", new THREE.BufferAttribute(fcol, 3));
   fgeo.setAttribute("size", new THREE.BufferAttribute(fsize, 1));
   fgeo.setAttribute("phase", new THREE.BufferAttribute(fphase, 1));
-  const fillMat = pointsMaterial(THREE, { map: spriteTexture(THREE, { core: 0.6 }), intensity: 1.0, minPx: 1, maxPx: 10 });
+  const fillMat = pointsMaterial(THREE, { map: spriteTexture(THREE, { core: 0.6 }), intensity: 1.7, minPx: 1.4, maxPx: 12 });
   const filler = new THREE.Points(fgeo, fillMat);
   filler.frustumCulled = false;
   scene.add(filler);
@@ -126,13 +137,11 @@ export const createStars = async (THREE, { tier, small }) => {
   bh.renderOrder = 10;
   scene.add(bh);
 
-  const dir = new THREE.Vector3(0.35, 0.55, 0.76).normalize();
+  const dir = viewDir(THREE);
   // While we pull back the view turns left, off the Sun (which slides out to
   // the right) towards the black hole.
   const toSun = dir.clone().negate();
-  const left = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), toSun).normalize();
-  const TURN = 0.8;
-  const bhDir = toSun.clone().multiplyScalar(Math.cos(TURN)).addScaledVector(left, Math.sin(TURN)).normalize();
+  const bhDir = holeDir(THREE);
   const BH_D = 6000;
   // Sprite size for disc radius = BH_FRAC of the half-height (fov 42°, disc
   // drawn at 0.94 of the sprite's half-size).

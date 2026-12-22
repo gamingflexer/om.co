@@ -31,6 +31,29 @@ const STAGES = [
   { id: "hero", a: 0.922, b: 1.0, reverse: true },
 ];
 
+// What the visitor is looking at, in plain words. Windows are in global
+// progress and sit inside each stage's own stretch (clear of the
+// cross-fades), so only one caption shows at a time; each fades over CAP_FADE
+// at both ends. Long stages (Earth, the cosmic web) get two captions.
+export const CAPTIONS = [
+  { a: 0.034, b: 0.072, title: "Om, on a meadow", line: "The sky follows the time of day in Mumbai, right now." },
+  { a: 0.08, b: 0.104, title: "Om\u2019s eye", line: "Zooming in through the pupil." },
+  { a: 0.134, b: 0.178, title: "Earth, from orbit", line: "Flying over India, Bengaluru below." },
+  { a: 0.182, b: 0.226, title: "Earth and the Moon", line: "Pulling back until Earth is a dot." },
+  { a: 0.242, b: 0.316, title: "The solar system", line: "Planets where they are today. Sizes are exaggerated so you can see them." },
+  { a: 0.332, b: 0.386, title: "Our nearest stars", line: "Real stars around the Sun, placed at their true distances." },
+  { a: 0.402, b: 0.476, title: "A black hole", line: "Its gravity bends light, so the far side of the glowing disc shows above and below it." },
+  { a: 0.492, b: 0.571, title: "A supernova", line: "A giant star runs out of fuel, collapses and blows itself apart." },
+  { a: 0.587, b: 0.651, title: "A pulsar", line: "The spinning core the supernova left behind, sweeping its beams like a lighthouse." },
+  { a: 0.667, b: 0.721, title: "The Milky Way", line: "Our home galaxy, from inside the Orion arm out to the whole spiral." },
+  { a: 0.737, b: 0.788, title: "The Local Group", line: "The Milky Way with its neighbours Andromeda and Triangulum, drawn larger than life." },
+  { a: 0.802, b: 0.85, title: "The cosmic web", line: "Clusters of galaxies strung along threads, hundreds of millions of light-years long." },
+  { a: 0.855, b: 0.87, title: "The observable universe", line: "Everything whose light has had time to reach us." },
+  { a: 0.886, b: 0.92, title: "Back through Om\u2019s eye", line: "From the whole universe to one person." },
+  { a: 0.938, b: 0.985, title: "Back on the meadow", line: "Keep scrolling to learn more about Om." },
+];
+const CAP_FADE = 0.005;
+
 // Loading phases and their share of the bar. The three.js chunk and the
 // scene modules come first, then Om's avatar downloads (the largest file,
 // reported by bytes), then shader compilation and the first frame.
@@ -52,6 +75,9 @@ const Journey = ({ className = "", spacerRef, sound, onFail, children }) => {
   const heroRef = useRef(null);
   const hintRef = useRef(null);
   const barRef = useRef(null);
+  const capRef = useRef(null);
+  const capTitleRef = useRef(null);
+  const capLineRef = useRef(null);
   const overlayRef = useRef("on");
   const [soundOn, setSoundOn] = useState(false);
   // Loading overlay: target progress lives in a ref, the eased value shown
@@ -433,7 +459,9 @@ const Journey = ({ className = "", spacerRef, sound, onFail, children }) => {
       const onScroll = () => {
         const spacer = spacerRef && spacerRef.current;
         const end = spacer ? spacer.offsetTop + spacer.offsetHeight : document.documentElement.scrollHeight;
-        const max = end - window.innerHeight;
+        // The canvas height, not innerHeight: that changes with the phone's
+        // address bar and would make the journey slip back and forth.
+        const max = end - (container.clientHeight || window.innerHeight);
         target = max > 0 ? clamp(window.scrollY / max, 0, 1) : 0;
         const foot = spacer && spacer.nextElementSibling;
         covered = !!foot && foot.offsetHeight >= window.innerHeight && window.scrollY >= end;
@@ -498,6 +526,7 @@ const Journey = ({ className = "", spacerRef, sound, onFail, children }) => {
           since = 0;
         }
       };
+      let capIndex = -2;
       const writeProgress = (p) => {
         const hf = smoothstep(HERO_FADE[0], HERO_FADE[1], p);
         const hero = heroRef.current;
@@ -508,6 +537,22 @@ const Journey = ({ className = "", spacerRef, sound, onFail, children }) => {
         }
         if (hintRef.current) hintRef.current.style.opacity = overlayRef.current === "off" && p < 0.03 ? "1" : "0";
         if (barRef.current) barRef.current.style.transform = `scaleX(${p})`;
+        // Stage caption: text changes only when the caption does.
+        const cap = capRef.current;
+        if (cap) {
+          const i = overlayRef.current === "off" ? CAPTIONS.findIndex((c) => p >= c.a && p <= c.b) : -1;
+          if (i !== capIndex) {
+            capIndex = i;
+            if (i >= 0) {
+              capTitleRef.current.textContent = CAPTIONS[i].title;
+              capLineRef.current.textContent = CAPTIONS[i].line;
+            }
+          }
+          const c = CAPTIONS[i];
+          const o = c ? smoothstep(c.a, c.a + CAP_FADE, p) * (1 - smoothstep(c.b - CAP_FADE, c.b, p)) : 0;
+          cap.style.opacity = o.toFixed(3);
+          cap.style.transform = `translate3d(-50%, ${((1 - o) * 8).toFixed(1)}px, 0)`;
+        }
       };
       const tick = () => {
         raf = requestAnimationFrame(tick);
@@ -665,6 +710,14 @@ const Journey = ({ className = "", spacerRef, sound, onFail, children }) => {
             <i /><i /><i /><i />
           </span>
         </button>
+      )}
+      {/* Stage caption: what is on screen, in plain words (CAPTIONS). Text and
+          opacity are written from the render loop. Hidden if WebGL failed. */}
+      {!failed && (
+        <div ref={capRef} className="journey-caption" style={{ opacity: 0 }} aria-live="polite">
+          <p ref={capTitleRef} className="journey-caption__title" />
+          <p ref={capLineRef} className="journey-caption__line" />
+        </div>
       )}
       {/* Thin progress line, no text. */}
       <div ref={barRef} aria-hidden="true" className="journey-progress" />

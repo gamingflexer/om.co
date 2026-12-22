@@ -63,7 +63,7 @@ export const createWeb = async (THREE, { small }) => {
         lerp(a[2], b[2], u) + bow[2] * s4 + gauss(r) * spread,
         0.3 + 0.5 * r(),
         0.5 + r() * 1.1,
-        [0.78, 0.88, 1.0]
+        [0.42, 0.68, 1.0]
       );
     }
   });
@@ -73,7 +73,7 @@ export const createWeb = async (THREE, { small }) => {
     const cnt = big ? clusterBudget * 12 : clusterBudget;
     const sg = big ? 2.6 : 0.7 + r() * 1.2;
     for (let k = 0; k < cnt; k++) {
-      put(a[0] + gauss(r) * sg, a[1] + gauss(r) * sg, a[2] + gauss(r) * sg, 0.35 + 0.45 * r(), 0.4 + r() * 0.9, big ? [1, 0.86, 0.66] : [1, 0.92, 0.78]);
+      put(a[0] + gauss(r) * sg, a[1] + gauss(r) * sg, a[2] + gauss(r) * sg, 0.35 + 0.45 * r(), 0.4 + r() * 0.9, big ? [1, 0.72, 0.4] : [1, 0.8, 0.52]);
     }
   });
   while (n < total) {
@@ -98,7 +98,7 @@ export const createWeb = async (THREE, { small }) => {
   scene.add(web);
   // Soft haze over the same structure so the filaments read as gas, not dots.
   const HAZE_STRIDE = small ? 6 : 2;
-  const HAZE_I = 0.1;
+  const HAZE_I = 0.17;
   const hazeMat = pointsMaterial(THREE, { map: spriteTexture(THREE, { core: 0.0, falloff: 1.4 }), intensity: HAZE_I * HAZE_STRIDE, minPx: 4, maxPx: 34 });
   const hazeGeo = HAZE_STRIDE > 1 ? strided(THREE, geo, HAZE_STRIDE) : geo;
   // Far back the haze piles onto the same few pixels too (and is nearly
@@ -166,7 +166,7 @@ export const createWeb = async (THREE, { small }) => {
   ugeo.setAttribute("color", new THREE.BufferAttribute(ucol, 3));
   ugeo.setAttribute("size", new THREE.BufferAttribute(usize, 1));
   ugeo.setAttribute("phase", new THREE.BufferAttribute(uphase, 1));
-  const uniMat = pointsMaterial(THREE, { map: spriteTexture(THREE, { core: 0.15, falloff: 1.5 }), intensity: 1.0, minPx: 1.0, maxPx: 4 });
+  const uniMat = pointsMaterial(THREE, { map: spriteTexture(THREE, { core: 0.15, falloff: 1.5 }), intensity: 2.0, minPx: 1.0, maxPx: 4 });
   const universe = new THREE.Points(ugeo, uniMat);
   universe.frustumCulled = false;
   scene.add(universe);
@@ -182,11 +182,20 @@ export const createWeb = async (THREE, { small }) => {
       vertexShader: `varying vec3 vN; varying vec3 vW; void main(){ vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `
         precision highp float; uniform float fade; varying vec3 vN; varying vec3 vW;
+        float hash(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float noise(vec3 p){ vec3 i = floor(p); vec3 f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(mix(hash(i), hash(i+vec3(1,0,0)), f.x), mix(hash(i+vec3(0,1,0)), hash(i+vec3(1,1,0)), f.x), f.y),
+                     mix(mix(hash(i+vec3(0,0,1)), hash(i+vec3(1,0,1)), f.x), mix(hash(i+vec3(0,1,1)), hash(i+vec3(1,1,1)), f.x), f.y), f.z); }
         void main(){
           vec3 V = normalize(cameraPosition - vW);
           float a = max(dot(normalize(vN), V), 0.0);
-          float rim = pow(1.0 - a, 2.5) * 0.9 + 0.08;
-          gl_FragColor = vec4(vec3(1.0, 0.55, 0.3) * rim * fade, rim * fade);
+          // The afterglow's real look: tiny warm and cool patches, thickest
+          // where we see through most of the shell.
+          vec3 q = normalize(vN);
+          float n = noise(q * 24.0) * 0.45 + noise(q * 53.0 + 5.0) * 0.55;
+          vec3 col = mix(vec3(0.5, 0.46, 0.62), vec3(1.0, 0.56, 0.24), smoothstep(0.25, 0.65, n)) * (0.55 + 0.9 * n);
+          float rim = pow(1.0 - a, 2.0) * 0.8 + 0.05;
+          gl_FragColor = vec4(col * rim * fade, rim * fade);
         }`,
     })
   );
@@ -201,7 +210,7 @@ export const createWeb = async (THREE, { small }) => {
   const update = ({ t, time }) => {
     webMat.uniforms.time.value = time;
     uniMat.uniforms.time.value = time;
-    const d = track([[0, 4.2], [0.3, 120], [0.55, 700], [0.8, 20000], [1, 46000]], t, { log: true });
+    const d = track([[0, 4.2], [0.3, 120], [0.6, 640], [0.82, 20000], [1, 46000]], t, { log: true });
     const spin = t * 0.9;
     camera.position.copy(dir).applyAxisAngle(Y, spin).multiplyScalar(d);
     camera.lookAt(0, 0, 0);
@@ -214,7 +223,7 @@ export const createWeb = async (THREE, { small }) => {
     hazeMat.uniforms.time.value = time;
     hazeMat.uniforms.fade.value = (1 - smoothstep(0.55, 0.8, t)) * smoothstep(0.08, 0.3, t);
     uniMat.uniforms.scale.value = 700;
-    uniMat.uniforms.fade.value = smoothstep(0.5, 0.75, t);
+    uniMat.uniforms.fade.value = smoothstep(0.42, 0.64, t);
     cmb.material.uniforms.fade.value = smoothstep(0.7, 0.95, t);
     // Skip layers that are fully faded out.
     web.visible = webMat.uniforms.fade.value > 0;

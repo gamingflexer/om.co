@@ -19,6 +19,9 @@ export const createGalaxy = async (THREE, { small, reducedMotion }) => {
     sprite,
     glowRes: small ? 768 : 1024,
     pointScale: 1.0,
+    warm: [1.0, 0.74, 0.44],
+    cool: [0.42, 0.62, 1.0],
+    pink: [1.0, 0.34, 0.4],
   });
   scene.add(mw.group);
 

@@ -67,7 +67,9 @@ export default function Home() {
         {data.name}, {data.headerTaglineThree}
       </h1>
       <JourneyNav sound={sound} />
-      <div className="fixed inset-0 z-10 overflow-hidden bg-black">
+      {/* As tall as the viewport gets (lvh): on phones the address bar sliding
+          away then neither resizes the canvas nor jolts the camera. */}
+      <div className="fixed inset-x-0 top-0 h-screen z-10 overflow-hidden bg-black" style={{ height: "100lvh" }}>
         <Journey className="absolute inset-0" spacerRef={spacerRef} sound={sound} onFail={() => setFailed(true)}>
           <HeroCopy sound={sound} />
         </Journey>

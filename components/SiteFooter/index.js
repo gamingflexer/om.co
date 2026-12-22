@@ -88,7 +88,7 @@ const SiteFooter = ({ sound, credits = false, fade = false }) => {
       title: "Om",
       links: [
         { label: "Blogs", href: "/blogs/" },
-        { label: "Resume", href: "/om-surve-resume.pdf", ext: true },
+        { label: "Resume", href: data.resumeUrl, ext: true },
         { label: "Say hello", href: email && email.link },
       ],
     },
@@ -135,7 +135,7 @@ const SiteFooter = ({ sound, credits = false, fade = false }) => {
               <a className="site-foot__btn site-foot__btn--primary" href="https://www.ayuapp.com/" {...ext} {...handlers}>
                 See Ayu App <span aria-hidden="true">↗</span>
               </a>
-              <a className="site-foot__btn" href="/om-surve-resume.pdf" {...ext} {...handlers}>
+              <a className="site-foot__btn" href={data.resumeUrl} {...ext} {...handlers}>
                 Resume
               </a>
             </div>
