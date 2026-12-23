@@ -165,7 +165,7 @@
     {
       "id": "0",
       "title": "Ayu Health | Founder & CEO",
-      "description": "Building an EHR-agnostic AI clinical intelligence layer for Indian doctors: vernacular voice capture and handwriting OCR in 10 Indian languages turn consultations into structured records. Live doctor pilots and a patient app with 7,000+ installs.",
+      "description": "Building an EHR-agnostic AI clinical intelligence layer for Indian doctors: vernacular voice capture and handwriting OCR in 10 Indian languages turn consultations into structured records. Live doctor pilots and a patient app with 8,500+ installs.",
       "dates": "2024 - Present",
       "location": "Bengaluru, India",
       "logo": "🩺"
@@ -245,7 +245,7 @@
         "dates": "2024 - Present",
         "type": "Founder",
         "position": "Ayu Health - Founder & CEO",
-        "bullets": "Founded Ayu Health (Ayuapp Health Pvt Ltd): an AI clinical intelligence layer that sits on top of any EMR , Built the backend and AI stack: Django on GCP Kubernetes; LangGraph agents; Gemini and Claude OCR for handwritten prescriptions in 10 Indian languages; vernacular speech-to-text , Live doctor pilots and channel partnerships with ophthalmology device and EMR companies; patient app with 7000+ installs , IITM Pravartak incubated · IIM Bangalore NSRCEL Healthcare & AI cohort · Ginserv Gincelerator 3.0"
+        "bullets": "Founded Ayu Health (Ayuapp Health Pvt Ltd): an AI clinical intelligence layer that sits on top of any EMR , Built the backend and AI stack: Django on GCP Kubernetes; LangGraph agents; Gemini and Claude OCR for handwritten prescriptions in 10 Indian languages; vernacular speech-to-text , Live doctor pilots and channel partnerships with ophthalmology device and EMR companies; patient app with 8,500+ installs , IITM Pravartak incubated · IIM Bangalore NSRCEL Healthcare & AI cohort · Ginserv Gincelerator 3.0"
       },
       {
         "id": "1",
