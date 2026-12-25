@@ -1,23 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://om.ayuapp.com/</loc>
+    <loc>https://omsurve.com/</loc>
     <lastmod>2026-10-08</lastmod>
   </url>
   <url>
-    <loc>https://om.ayuapp.com/blog/why-most-startups-fail/</loc>
+    <loc>https://omsurve.com/blog/why-most-startups-fail/</loc>
     <lastmod>2026-10-08</lastmod>
   </url>
   <url>
-    <loc>https://om.ayuapp.com/blogs/</loc>
+    <loc>https://omsurve.com/blogs/</loc>
     <lastmod>2026-10-10</lastmod>
   </url>
   <url>
-    <loc>https://om.ayuapp.com/blog/why-do-businesses-exist/</loc>
+    <loc>https://omsurve.com/blog/why-do-businesses-exist/</loc>
     <lastmod>2026-10-10</lastmod>
   </url>
   <url>
-    <loc>https://om.ayuapp.com/blog/when-should-you-start-a-startup/</loc>
+    <loc>https://omsurve.com/blog/when-should-you-start-a-startup/</loc>
     <lastmod>2026-10-10</lastmod>
+  </url>
+  <url>
+    <loc>https://omsurve.com/blog/never-believe-your-customers/</loc>
+  </url>
+  <url>
+    <loc>https://omsurve.com/blog/no-market-is-ever-done/</loc>
+  </url>
+  <url>
+    <loc>https://omsurve.com/blog/serve-the-dissatisfied-minority-first/</loc>
+  </url>
+  <url>
+    <loc>https://omsurve.com/blog/ayu-0-2-13-release/</loc>
   </url>
 </urlset>
