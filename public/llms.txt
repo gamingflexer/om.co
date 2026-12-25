@@ -4,14 +4,18 @@
 
 ## Pages
 
-- [Home](https://om.ayuapp.com/): Om as a 3D character standing on a meadow; scroll into his eye and out to the observable universe
+- [Home](https://omsurve.com/): Om as a 3D character standing on a meadow; scroll into his eye and out to the observable universe
 
 ## Writing
 
-- [Blogs](https://om.ayuapp.com/blogs/): index of the Book of Clarity series
-- [Why do businesses exist?](https://om.ayuapp.com/blog/why-do-businesses-exist/): Book of Clarity, episode 2
-- [When should you start a startup? Not when you get an idea.](https://om.ayuapp.com/blog/when-should-you-start-a-startup/): Book of Clarity, episode 1
-- [Why do most startups fail? It's you.](https://om.ayuapp.com/blog/why-most-startups-fail/): Book of Clarity, episode 0
+- [Blogs](https://omsurve.com/blogs/): index of the Book of Clarity series
+- [Serve the dissatisfied minority first](https://omsurve.com/blog/serve-the-dissatisfied-minority-first/): Book of Clarity, episode 5
+- [No market is ever done](https://omsurve.com/blog/no-market-is-ever-done/): Book of Clarity, episode 4
+- [Never believe your customers](https://omsurve.com/blog/never-believe-your-customers/): Book of Clarity, episode 3
+- [Ayu 0.2.13: everything we shipped this week](https://omsurve.com/blog/ayu-0-2-13-release/): Ayu release notes
+- [Why do businesses exist?](https://omsurve.com/blog/why-do-businesses-exist/): Book of Clarity, episode 2
+- [When should you start a startup? Not when you get an idea.](https://omsurve.com/blog/when-should-you-start-a-startup/): Book of Clarity, episode 1
+- [Why do most startups fail? It's you.](https://omsurve.com/blog/why-most-startups-fail/): Book of Clarity, episode 0
 
 ## Elsewhere
 
