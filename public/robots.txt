@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /edit/
 
-Sitemap: https://om.ayuapp.com/sitemap.xml
+Sitemap: https://omsurve.com/sitemap.xml
