@@ -5,9 +5,16 @@
 [build.environment]
     NODE_VERSION = "24"
 
-# The site lives at om.ayuapp.com; send the Netlify subdomain there (old links in posts keep working).
+# The site lives at omsurve.com; send the Netlify subdomain there (old links in posts keep working).
 [[redirects]]
     from = "https://asach.netlify.app/*"
-    to = "https://om.ayuapp.com/:splat"
+    to = "https://omsurve.com/:splat"
+    status = 301
+    force = true
+
+# The old address forwards to the same page on omsurve.com.
+[[redirects]]
+    from = "https://om.ayuapp.com/*"
+    to = "https://omsurve.com/:splat"
     status = 301
     force = true
