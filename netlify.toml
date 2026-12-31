@@ -18,3 +18,9 @@
     to = "https://omsurve.com/:splat"
     status = 301
     force = true
+
+# Short link to share: omsurve.com/resume opens the current resume PDF.
+[[redirects]]
+    from = "/resume"
+    to = "/resume/Om-Surve-Resume.pdf"
+    status = 302

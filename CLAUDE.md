@@ -82,6 +82,7 @@ Several features only work in `NODE_ENV === "development"`:
 Configured for Netlify deployment:
 - `netlify.toml`: build command `pnpm run build`, publish `out/` (Next.js static export), Node 22
 - `out/` is a build artifact and is gitignored
+- `/resume` redirects (in `netlify.toml`) to `public/resume/Om-Surve-Resume.pdf`; replace that file to update it. The site's own Resume links still use `/om-surve-resume.pdf`
 - Standalone static pages (e.g. interactive blog posts) live in `public/blog/<slug>/index.html` and are copied as-is into `out/`. `next dev` doesn't serve directory indexes, so `next.config.js` rewrites `/blog/<slug>/` to its `index.html` in dev only (and drops `output: 'export'` there, since the two can't coexist). Add new posts to `writing` in portfolio.json, `public/sitemap.xml` and `public/llms.txt`
 
 ## Important Notes
